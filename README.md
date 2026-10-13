@@ -1,4 +1,4 @@
-# Project
+# capstone-project
 
 Contributors
 Michael Yoo
