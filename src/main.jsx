@@ -5,6 +5,7 @@ import { feature, mesh } from 'topojson-client';
 import topology from 'us-atlas/counties-10m.json';
 import { MagnifyingGlass, MapPin, Crosshair, Plus, Minus, List, X, Info, CaretDown, ArrowSquareOut } from '@phosphor-icons/react';
 import countyData from './data/counties.json';
+import Dashboard from './Dashboard.jsx';
 import './style.css';
 
 const WIDTH = 960;
@@ -36,6 +37,7 @@ const number = (n) => n == null ? 'No data' : new Intl.NumberFormat('en-US').for
 const placeName = (d) => `${d.county}${d.countyType ? ` ${d.countyType}` : ''}`;
 
 function App() {
+  const [activeView, setActiveView] = useState('map');
   const [layer, setLayer] = useState('hurricane');
   const [selected, setSelected] = useState(null);
   const [query, setQuery] = useState('');
@@ -145,10 +147,11 @@ function App() {
   return <div className="app-shell">
     <header className="topbar">
       <div className="brand"><div className="brand-mark"><span /></div><div><strong>County Risk Explorer</strong><small>Resilience planning workspace</small></div></div>
-      <div className="topbar-right"><span className="data-pill"><span className="live-dot" /> FEMA NRI 2025</span><a href="https://www.fema.gov/emergency-managers/practitioners/resilience-analysis-and-planning-tool" target="_blank" rel="noreferrer">About RAPT <ArrowSquareOut size={14} /></a></div>
-      <button className="mobile-menu icon-button" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle map controls">{sidebarOpen ? <X size={21} /> : <List size={21} />}</button>
+      <div className="topbar-right"><nav className="view-nav" aria-label="Main views"><button className={activeView === 'map' ? 'active' : ''} aria-current={activeView === 'map' ? 'page' : undefined} onClick={() => setActiveView('map')}>Map explorer</button><button className={activeView === 'dashboard' ? 'active' : ''} aria-current={activeView === 'dashboard' ? 'page' : undefined} onClick={() => setActiveView('dashboard')}>Dashboard</button></nav><span className="data-pill"><span className="live-dot" /> FEMA NRI 2025</span><a href="https://www.fema.gov/emergency-managers/practitioners/resilience-analysis-and-planning-tool" target="_blank" rel="noreferrer">About RAPT <ArrowSquareOut size={14} /></a></div>
+      <nav className="mobile-view-nav" aria-label="Main views"><button className={activeView === 'map' ? 'active' : ''} onClick={() => setActiveView('map')}>Map</button><button className={activeView === 'dashboard' ? 'active' : ''} onClick={() => { setActiveView('dashboard'); setSidebarOpen(false); }}>Dashboard</button></nav>
+      {activeView === 'map' && <button className="mobile-menu icon-button" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle map controls">{sidebarOpen ? <X size={21} /> : <List size={21} />}</button>}
     </header>
-    <div className="workspace">
+    {activeView === 'dashboard' ? <Dashboard onOpenMap={() => setActiveView('map')} /> : <div className="workspace">
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-scroll">
           <div className="section-kicker">MAP EXPLORER / 01</div>
@@ -197,7 +200,7 @@ function App() {
         </div>
         {selectedData ? <div className="detail-panel"><button className="detail-close" onClick={() => { setSelected(null); setQuery(''); }} aria-label="Close county details"><X size={18} /></button><div className="detail-title"><div className="section-kicker">COUNTY PROFILE <span>·</span> FIPS {selectedData.fips}</div><h3>{placeName(selectedData)}, {selectedData.stateCode}</h3><p>{selectedData.state} <span>·</span> Population {number(selectedData.population)}</p></div><div className="detail-metrics"><div className="featured-metric"><small>{layerName.toUpperCase()} EXPECTED ANNUAL LOSS</small><strong>{money(selectedData[layer])}</strong><span>{selectedData[`${layer}Rating`] || 'No FEMA rating'}</span></div><div className="support-metric"><small>ALL HAZARDS</small><strong>{compact(selectedData.composite)}</strong><span>per year</span></div><div className="support-metric"><small>HURRICANE</small><strong>{compact(selectedData.hurricane)}</strong><span>per year</span></div><div className="support-metric"><small>WILDFIRE</small><strong>{compact(selectedData.wildfire)}</strong><span>per year</span></div></div></div> : <div className="empty-detail"><MapPin size={18} /><span>Select a county on the map to inspect its FEMA baseline.</span></div>}
       </main>
-    </div>
+    </div>}
   </div>;
 }
 
