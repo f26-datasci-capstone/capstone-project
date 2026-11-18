@@ -1,14 +1,13 @@
 {
   "national": {
     "composite": 51284000,
-    "hurricane": 6180000,
     "wildfire": 1420000
   },
   "counties": {
-    "01001": { "composite": 21680000, "hurricane": 812000, "wildfire": 41800 },
-    "06037": { "composite": 7180000000, "hurricane": 0, "wildfire": 184000000 },
-    "12086": { "composite": 902000000, "hurricane": 371000000, "wildfire": 4780000 },
-    "36061": { "composite": 289000000, "hurricane": 26700000, "wildfire": 2400 },
-    "48201": { "composite": 2390000000, "hurricane": 492000000, "wildfire": 691000 }
+    "01001": { "composite": 21680000, "wildfire": 41800 },
+    "06037": { "composite": 7180000000, "wildfire": 184000000 },
+    "12086": { "composite": 902000000, "wildfire": 4780000 },
+    "36061": { "composite": 289000000, "wildfire": 2400 },
+    "48201": { "composite": 2390000000, "wildfire": 691000 }
   }
 }

@@ -1,4 +1,14 @@
+# Installed dependencies and generated build output
 node_modules/
 dist/
+
+# Local OS metadata and large source datasets
 .DS_Store
 data_2025/
+
+# Raw datasets and raster files
+/Data/
+*.tif
+*.tiff
+*.tif.*
+*.tiff.*
