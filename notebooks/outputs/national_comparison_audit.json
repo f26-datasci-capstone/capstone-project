@@ -1,0 +1,108 @@
+{
+  "year": 2025,
+  "weight": "Equal",
+  "scope": "50 states and DC",
+  "latest2025BeginDate": "2025-12-30",
+  "source": "lnd_full_clean_2025-12-31.csv",
+  "audit": {
+    "source_rows": 13499154,
+    "rows_2025_all_weights": 462498,
+    "rows_2025_equal_weight": 77083
+  },
+  "eventTypes2025": {
+    "Dense Fog": 745,
+    "Winter Weather": 5533,
+    "Winter Storm": 3715,
+    "High Wind": 6241,
+    "Blizzard": 581,
+    "Heavy Snow": 2681,
+    "Extreme Cold/Wind Chill": 2379,
+    "High Surf": 84,
+    "Drought": 3787,
+    "Frost/Freeze": 415,
+    "Strong Wind": 1282,
+    "Tornado": 1591,
+    "Thunderstorm Wind": 21956,
+    "Cold/Wind Chill": 1169,
+    "Dust Storm": 403,
+    "Ice Storm": 176,
+    "Rip Current": 150,
+    "Debris Flow": 161,
+    "Flood": 2258,
+    "Coastal Flood": 489,
+    "Lake-Effect Snow": 158,
+    "Hail": 9210,
+    "Avalanche": 110,
+    "Heavy Rain": 621,
+    "Flash Flood": 5364,
+    "Lightning": 298,
+    "Freezing Fog": 11,
+    "Sneakerwave": 27,
+    "Funnel Cloud": 184,
+    "Wildfire": 653,
+    "Astronomical Low Tide": 54,
+    "Sleet": 13,
+    "Excessive Heat": 1605,
+    "Heat": 2949,
+    "Tsunami": 5,
+    "Dust Devil": 3,
+    "Seiche": 2,
+    "Tropical Storm": 16,
+    "Storm Surge/Tide": 3,
+    "Lakeshore Flood": 1
+  },
+  "comparisons": {
+    "national": {
+      "wildfire": {
+        "fema": 3894485335.4127955,
+        "femaDirect": 3676952710.571286,
+        "model": 978612130.6353287,
+        "modelDirect": 100427742.7909094,
+        "observed": 982338009.9999999,
+        "femaCount": 3144,
+        "modelCount": 3098,
+        "observedCountyCount": 247,
+        "observedEventCount": 349,
+        "observedRowCount": 653
+      },
+      "hurricane": {
+        "fema": 12448594022.112953,
+        "femaDirect": 11775731228.446503,
+        "model": 13952513929.0,
+        "modelDirect": 13244679726.0,
+        "observed": null,
+        "femaCount": 2397,
+        "modelCount": 3109,
+        "observedCountyCount": 0,
+        "observedEventCount": 0,
+        "observedRowCount": 0
+      }
+    },
+    "matched": {
+      "wildfire": {
+        "fema": 3814927126.45521,
+        "femaDirect": 3601669354.5822406,
+        "model": 978612130.6353287,
+        "modelDirect": 100427742.7909094,
+        "observed": 981338009.9999999,
+        "femaCount": 3098,
+        "modelCount": 3098,
+        "observedCountyCount": 242,
+        "observedEventCount": 341,
+        "observedRowCount": 645
+      },
+      "hurricane": {
+        "fema": 12446316649.090298,
+        "femaDirect": 11773687719.926908,
+        "model": 13952158977.0,
+        "modelDirect": 13244527896.0,
+        "observed": null,
+        "femaCount": 2392,
+        "modelCount": 2392,
+        "observedCountyCount": 0,
+        "observedEventCount": 0,
+        "observedRowCount": 0
+      }
+    }
+  }
+}

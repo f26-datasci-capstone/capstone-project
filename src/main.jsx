@@ -6,6 +6,9 @@ import topology from 'us-atlas/counties-10m.json';
 import { MagnifyingGlass, MapPin, Crosshair, Plus, Minus, List, X, Info, CaretDown, ArrowSquareOut } from '@phosphor-icons/react';
 import countyData from './data/counties.json';
 import Dashboard from './Dashboard.jsx';
+import hurricaneModel from './data/hurricane-model.json';
+import wildfireModel from './data/wildfire-model.json';
+import { countyValues, mapValue, mapScale, mapColor, largestDifferences, lossColors, differenceColors } from './mapMetrics.js';
 import './style.css';
 
 const WIDTH = 960;
@@ -29,15 +32,19 @@ const layers = [
   { key: 'hurricane', label: 'Hurricane', eyebrow: 'HAZARD LAYER' },
   { key: 'wildfire', label: 'Wildfire', eyebrow: 'HAZARD LAYER' },
 ];
-const palette = ['#e5ede9', '#c3d8cb', '#89b9a6', '#488e75', '#16694e'];
-const noData = '#d8d9d4';
+const models = { hurricane: hurricaneModel, wildfire: wildfireModel };
+const signedMoney = (value) => value == null ? 'No data' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${money(Math.abs(value))}`;
+const signedPercent = (value) => value == null ? 'Unavailable' : `${value > 0 ? '+' : value < 0 ? '−' : ''}${Math.abs(value).toFixed(1)}%`;
 const money = (n) => n == null ? 'No data' : new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }).format(n);
 const compact = (n) => n == null ? 'No data' : new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n);
+const legendMoney = (value) => `${value < 0 ? '−' : ''}$${compact(Math.abs(value))}`;
 const number = (n) => n == null ? 'No data' : new Intl.NumberFormat('en-US').format(Math.round(n));
 const placeName = (d) => `${d.county}${d.countyType ? ` ${d.countyType}` : ''}`;
 
 function App() {
   const [activeView, setActiveView] = useState('map');
+  const [mapMode, setMapMode] = useState('fema');
+  const [differenceMetric, setDifferenceMetric] = useState('difference');
   const [layer, setLayer] = useState('hurricane');
   const [selected, setSelected] = useState(null);
   const [query, setQuery] = useState('');
@@ -51,19 +58,22 @@ function App() {
   const didDragRef = useRef(false);
 
   const layerName = layers.find((item) => item.key === layer)?.label;
-  const values = useMemo(() => countyData.map((d) => d[layer]).filter((v) => Number.isFinite(v) && v > 0).sort((a, b) => a - b), [layer]);
-  const breaks = useMemo(() => [0.2, 0.4, 0.6, 0.8].map((q) => values[Math.floor(q * (values.length - 1))] ?? 0), [values]);
-  const colorFor = (d) => {
-    if (!d || d[layer] == null) return noData;
-    if (d[layer] <= 0) return '#f0f0eb';
-    return palette[breaks.findIndex((b) => d[layer] <= b) < 0 ? 4 : breaks.findIndex((b) => d[layer] <= b)];
-  };
+  const modelData = models[layer];
+  const mode = modelData ? mapMode : 'fema';
+  const scale = useMemo(() => mapScale(countyData, layer, modelData, differenceMetric), [layer, modelData, differenceMetric]);
+  const colorFor = (county) => mapColor(mapValue(countyValues(county, layer, modelData), mode, differenceMetric), mode, scale);
+  const hotspots = useMemo(() => largestDifferences(countyData, layer, modelData, differenceMetric, state), [layer, modelData, differenceMetric, state]);
+  const modeName = mode === 'fema' ? 'FEMA baseline' : mode === 'model' ? 'Our model' : 'Model − FEMA';
+  const formatDifference = differenceMetric === 'percent' ? signedPercent : signedMoney;
+  const selectedValues = countyValues(dataByFips.get(selected), layer, modelData);
+  const hoveredCounty = dataByFips.get(hovered);
+  const hoveredValues = countyValues(hoveredCounty, layer, modelData);
+  const availableCount = countyData.filter((county) => (state === 'All states' || county.state === state) && Number.isFinite(mapValue(countyValues(county, layer, modelData), mode, differenceMetric))).length;
   const matches = useMemo(() => {
     const term = query.trim().toLowerCase();
     if (!term) return [];
     return countyData.filter((d) => (state === 'All states' || d.state === state) && `${d.county} ${d.state} ${d.fips}`.toLowerCase().includes(term)).slice(0, 8);
   }, [query, state]);
-  const filteredCount = state === 'All states' ? countyData.length : countyData.filter((d) => d.state === state).length;
   const selectedData = selected ? dataByFips.get(selected) : null;
 
   const focusCounty = (fips) => {
@@ -144,19 +154,19 @@ function App() {
     return () => svg.removeEventListener('wheel', onWheel);
   });
 
-  return <div className="app-shell">
+  return <div className={`app-shell ${activeView === 'map' ? 'map-shell' : ''}`}>
     <header className="topbar">
       <div className="brand"><div className="brand-mark"><span /></div><div><strong>County Risk Explorer</strong><small>Resilience planning workspace</small></div></div>
       <div className="topbar-right"><nav className="view-nav" aria-label="Main views"><button className={activeView === 'map' ? 'active' : ''} aria-current={activeView === 'map' ? 'page' : undefined} onClick={() => setActiveView('map')}>Map explorer</button><button className={activeView === 'dashboard' ? 'active' : ''} aria-current={activeView === 'dashboard' ? 'page' : undefined} onClick={() => setActiveView('dashboard')}>Dashboard</button></nav><span className="data-pill"><span className="live-dot" /> FEMA NRI 2025</span><a href="https://www.fema.gov/emergency-managers/practitioners/resilience-analysis-and-planning-tool" target="_blank" rel="noreferrer">About RAPT <ArrowSquareOut size={14} /></a></div>
       <nav className="mobile-view-nav" aria-label="Main views"><button className={activeView === 'map' ? 'active' : ''} onClick={() => setActiveView('map')}>Map</button><button className={activeView === 'dashboard' ? 'active' : ''} onClick={() => { setActiveView('dashboard'); setSidebarOpen(false); }}>Dashboard</button></nav>
       {activeView === 'map' && <button className="mobile-menu icon-button" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label="Toggle map controls">{sidebarOpen ? <X size={21} /> : <List size={21} />}</button>}
     </header>
-    {activeView === 'dashboard' ? <Dashboard onOpenMap={() => setActiveView('map')} /> : <div className="workspace">
+    {activeView === 'dashboard' ? <Dashboard initialHazard={layer} initialFips={selected} onOpenMap={() => setActiveView('map')} /> : <div className="workspace">
       <aside className={`sidebar ${sidebarOpen ? 'open' : ''}`}>
         <div className="sidebar-scroll">
           <div className="section-kicker">MAP EXPLORER / 01</div>
           <h1>Explore county risk</h1>
-          <p className="intro">View FEMA’s expected annual loss across U.S. counties. Select a hazard to compare the baseline.</p>
+          <p className="intro">Explore FEMA and model annual loss estimates. Compare counties to find where estimates differ.</p>
           <div className="section-rule" />
           <section className="control-section">
             <div className="section-heading"><span>01</span><h2>Find a place</h2></div>
@@ -176,29 +186,42 @@ function App() {
           <div className="section-rule" />
           <section className="control-section legend-section">
             <div className="section-heading"><span>03</span><h2>Map legend</h2></div>
-            <p className="section-help">{layerName} loss per year</p>
-            <div className="gradient-key">{palette.map((c, i) => <span key={i} style={{ background: c }} />)}</div>
-            <div className="legend-labels"><span>Lower loss</span><span>Higher loss</span></div>
-            <div className="legend-breaks"><span>{compact(breaks[0])}</span><span>{compact(breaks[1])}</span><span>{compact(breaks[2])}</span><span>{compact(breaks[3])}</span></div>
-            <div className="no-data-key"><i /> No data</div>
-            <p className="legend-note">Colors use national quintiles among counties with positive values. Zero loss is shown in off-white.</p>
+            <p className="section-help">{mode === 'comparison' ? `${layerName}: model − FEMA ${differenceMetric === 'percent' ? '(%)' : '(USD/year)'}` : `${modeName} · USD/year`}</p>
+            <div className="gradient-key">{(mode === 'comparison' ? differenceColors : lossColors).map((color) => <span key={color} style={{ background: color }} />)}</div>
+            <div className="legend-labels">{mode === 'comparison' ? <><span>Model lower</span><span>0</span><span>Model higher</span></> : <><span>Lower loss</span><span>Higher loss</span></>}</div>
+            <div className="legend-breaks">{mode === 'comparison' ? <><span>{(differenceMetric === 'percent' ? signedPercent(-scale.differences[1]) : legendMoney(-scale.differences[1]))}</span><span>±{differenceMetric === 'percent' ? `${scale.differences[0].toFixed(1)}%` : legendMoney(scale.differences[0])}</span><span>{(differenceMetric === 'percent' ? signedPercent(scale.differences[1]) : legendMoney(scale.differences[1]))}</span></> : scale.losses.map((value, index) => <span key={index}>{legendMoney(value)}</span>)}</div>
+            <div className="no-data-key"><i className="missing-swatch" />{mode === 'comparison' ? 'Comparison unavailable' : 'No data'}</div>
+            <p className="legend-note">{mode === 'comparison' ? 'Blue: model below FEMA. Orange: model above FEMA. White: equal estimates. Color bands split nonzero absolute differences at the national 50th and 85th percentiles.' : 'Shared national quintiles of positive FEMA and model estimates. The same color means the same dollar range in both views. Zero loss is off-white.'} Scales stay fixed when filtering states.</p>
+            {mode === 'comparison' && differenceMetric === 'percent' && <p className="legend-note">Percent difference uses FEMA as the denominator. Counties with zero FEMA EAL are unavailable in this view.</p>}
           </section>
+          {mode === 'comparison' && <section className="hotspots-section">
+            <div className="section-heading"><h2>Largest differences</h2></div>
+            <p className="section-help">{state === 'All states' ? 'Nationwide' : state} · ranked by absolute {differenceMetric === 'percent' ? 'percent' : 'dollar'} difference</p>
+            <ol className="hotspot-list">{hotspots.map(({ county, value }) => <li key={county.fips}><button onClick={() => focusCounty(county.fips)} aria-pressed={selected === county.fips}><span>{placeName(county)}, {county.stateCode}</span><strong>{formatDifference(value)}</strong></button></li>)}</ol>
+            {!hotspots.length && <p className="legend-note">No paired estimates available for this selection.</p>}
+          </section>}
         </div>
         <div className="sidebar-foot"><Info size={16} /><span>Source: FEMA National Risk Index, December 2025. Values are estimates, not observed losses.</span></div>
       </aside>
       <main className="map-area">
-        <div className="map-header"><div><div className="map-kicker">{state === 'All states' ? 'UNITED STATES' : state.toUpperCase()} <span>/</span> COUNTY VIEW</div><h2>{layerName} expected annual loss</h2></div><div className="map-count">{number(filteredCount)} <span>records in dataset</span></div></div>
+        <div className="map-header"><div><div className="map-kicker">{state === 'All states' ? 'UNITED STATES' : state.toUpperCase()} <span>/</span> {modeName.toUpperCase()}</div><h2>{layerName} {mode === 'comparison' ? 'estimate difference' : 'expected annual loss'}</h2></div><div className="map-count">{number(availableCount)} <span>counties with {mode === 'comparison' ? 'comparison data' : 'estimates'}</span></div></div>
+        <div className="map-view-bar">
+          <div className="map-mode-switch" role="group" aria-label="Map estimate source">{[['fema', 'FEMA'], ['model', 'Our model'], ['comparison', 'Comparison']].map(([key, label]) => <button key={key} aria-pressed={mode === key} disabled={key !== 'fema' && !modelData} onClick={() => setMapMode(key)}>{label}</button>)}</div>
+          {mode === 'comparison' && <div className="difference-switch" role="group" aria-label="Difference measure"><button aria-pressed={differenceMetric === 'difference'} onClick={() => setDifferenceMetric('difference')}>$ difference</button><button aria-pressed={differenceMetric === 'percent'} onClick={() => setDifferenceMetric('percent')}>% difference</button></div>}
+          {!modelData && <span className="map-availability">All-hazards model output is not yet available.</span>}
+        </div>
         <div className="map-stage">
-          <svg ref={svgRef} className="map-svg" viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`Map of county ${layerName.toLowerCase()} expected annual losses`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+          <svg ref={svgRef} className="map-svg" viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${layerName} county map: ${modeName}${mode === 'comparison' ? `, ${differenceMetric === 'percent' ? 'percent' : 'dollar'} difference` : ''}`} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}>
+            <defs><pattern id="missing-data" width="6" height="6" patternUnits="userSpaceOnUse"><rect width="6" height="6" fill="#e1e3de" /><path d="M0 6L6 0" stroke="#a4ada5" strokeWidth="1" /></pattern></defs>
             <rect x="-500" y="-500" width="2000" height="1600" fill="#eaf0ee" />
             {shapes.map((shape) => { const d = dataByFips.get(shape.id); const dim = state !== 'All states' && d?.state !== state; return <path key={shape.id} d={shape.path} fill={colorFor(d)} opacity={dim ? 0.19 : 1} stroke={selected === shape.id ? '#153d30' : '#fff'} strokeWidth={selected === shape.id ? Math.max(1, view.w / 200) : Math.max(0.25, view.w / 1700)} className="county-shape" onMouseEnter={() => setHovered(shape.id)} onMouseLeave={() => setHovered(null)} onClick={() => { if (!didDragRef.current && d) { setSelected(shape.id); setQuery(`${placeName(d)}, ${d.stateCode}`); } }} />; })}
             <path d={stateBorders} fill="none" stroke="#6e867d" strokeWidth={Math.max(0.55, view.w / 1100)} pointerEvents="none" />
           </svg>
-          {hovered && dataByFips.get(hovered) && <div className="map-hover"><strong>{placeName(dataByFips.get(hovered))}, {dataByFips.get(hovered).stateCode}</strong><span>{layerName}: {money(dataByFips.get(hovered)[layer])}</span></div>}
+          {hoveredCounty && <div className="map-hover"><strong>{placeName(hoveredCounty)}, {hoveredCounty.stateCode} · {layerName}</strong><span>FEMA: {money(hoveredValues.fema)}{hoveredValues.fema != null ? '/year' : ''}</span><span>Our model: {money(hoveredValues.model)}{hoveredValues.model != null ? '/year' : ''}</span><span>Model − FEMA: {signedMoney(hoveredValues.difference)} · {signedPercent(hoveredValues.percent)}</span></div>}
           <div className="map-tools"><button aria-label="Zoom in" onClick={() => zoom(0.75)}><Plus size={18} /></button><button aria-label="Zoom out" onClick={() => zoom(1.33)}><Minus size={18} /></button><button aria-label="Reset map view" onClick={() => focusState('All states')}><Crosshair size={18} /></button></div>
           <div className="map-scale">Drag to pan <span>·</span> Scroll to zoom <span>·</span> Click a county</div>
         </div>
-        {selectedData ? <div className="detail-panel"><button className="detail-close" onClick={() => { setSelected(null); setQuery(''); }} aria-label="Close county details"><X size={18} /></button><div className="detail-title"><div className="section-kicker">COUNTY PROFILE <span>·</span> FIPS {selectedData.fips}</div><h3>{placeName(selectedData)}, {selectedData.stateCode}</h3><p>{selectedData.state} <span>·</span> Population {number(selectedData.population)}</p></div><div className="detail-metrics"><div className="featured-metric"><small>{layerName.toUpperCase()} EXPECTED ANNUAL LOSS</small><strong>{money(selectedData[layer])}</strong><span>{selectedData[`${layer}Rating`] || 'No FEMA rating'}</span></div><div className="support-metric"><small>ALL HAZARDS</small><strong>{compact(selectedData.composite)}</strong><span>per year</span></div><div className="support-metric"><small>HURRICANE</small><strong>{compact(selectedData.hurricane)}</strong><span>per year</span></div><div className="support-metric"><small>WILDFIRE</small><strong>{compact(selectedData.wildfire)}</strong><span>per year</span></div></div></div> : <div className="empty-detail"><MapPin size={18} /><span>Select a county on the map to inspect its FEMA baseline.</span></div>}
+        {selectedData ? <footer className="detail-panel comparison-detail" aria-label="Selected county estimates"><button className="detail-close" onClick={() => { setSelected(null); setQuery(''); }} aria-label="Close county details"><X size={18} /></button><div className="detail-title"><div className="section-kicker">{layerName.toUpperCase()} <span>·</span> FIPS {selectedData.fips}</div><h3>{placeName(selectedData)}, {selectedData.stateCode}</h3><p>{selectedData.state} <span>·</span> Population {number(selectedData.population)}</p><button className="breakdown-link" onClick={() => setActiveView('dashboard')}>View breakdown <ArrowSquareOut size={13} /></button></div><div className="detail-metrics"><div><small>FEMA BASELINE</small><strong>{money(selectedValues.fema)}</strong><span>per year</span></div><div><small>OUR MODEL</small><strong>{money(selectedValues.model)}</strong><span>{modelData ? 'per year' : 'Model output unavailable'}</span></div><div><small>MODEL − FEMA</small><strong>{signedMoney(selectedValues.difference)}</strong><span>{selectedValues.percent != null ? signedPercent(selectedValues.percent) : selectedValues.fema === 0 && selectedValues.model != null ? 'Percentage unavailable: FEMA is zero' : 'Comparison unavailable'}</span></div></div><p className="comparison-explanation">{selectedValues.difference == null ? 'Both estimates are required for comparison.' : selectedValues.difference === 0 ? 'Model and FEMA estimate the same annual loss.' : `Model estimates ${selectedValues.difference > 0 ? 'higher' : 'lower'} annual loss than FEMA.`}</p></footer> : <div className="empty-detail"><MapPin size={18} /><span>Select a county to compare FEMA and model annual loss estimates.</span></div>}
       </main>
     </div>}
   </div>;

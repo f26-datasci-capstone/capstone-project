@@ -1,38 +1,39 @@
 import React, { useMemo, useState } from 'react';
 import { MagnifyingGlass, MapPin, X, ArrowUpRight, ArrowDownRight, CaretDown } from '@phosphor-icons/react';
 import countyData from './data/counties.json';
-import illustrativeModel from './data/illustrative-model.json';
 import hurricaneModel from './data/hurricane-model.json';
+import wildfireModel from './data/wildfire-model.json';
 
 const hazards = [
-  { key: 'composite', label: 'All hazards' },
   { key: 'hurricane', label: 'Hurricane' },
   { key: 'wildfire', label: 'Wildfire' },
 ];
 const byFips = new Map(countyData.map((county) => [county.fips, county]));
-const pairedHurricaneCounties = countyData.filter((county) =>
-  Number.isFinite(county.hurricane) && Number.isFinite(hurricaneModel[county.fips]?.total)
-);
-const mean = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
-const nationalFema = Object.fromEntries(hazards.map(({ key }) => {
-  const records = key === 'hurricane' ? pairedHurricaneCounties : countyData;
-  return [key, mean(records.map((county) => county[key]).filter(Number.isFinite))];
-}));
-const nationalHurricane = Object.fromEntries(['total', 'crop', 'property', 'people'].map((key) =>
-  [key, mean(pairedHurricaneCounties.map((county) => hurricaneModel[county.fips][key]))]
-));
-const nationalModel = { ...illustrativeModel.national, hurricane: nationalHurricane.total };
-const distributions = Object.fromEntries(hazards.map(({ key }) => {
-  const records = key === 'hurricane' ? pairedHurricaneCounties : countyData;
-  return [key, records.map((county) => county[key]).filter(Number.isFinite).sort((a, b) => a - b)];
-}));
-const pairedScatter = pairedHurricaneCounties.map((county) => ({
-  fips: county.fips,
-  name: `${county.county}, ${county.stateCode}`,
-  fema: county.hurricane,
-  model: hurricaneModel[county.fips].total,
-}));
-const scatterMaximum = Math.max(...pairedScatter.flatMap((point) => [point.fema, point.model]));
+const models = { hurricane: hurricaneModel, wildfire: wildfireModel };
+const pairedCounties = Object.fromEntries(Object.entries(models).map(([hazard, data]) => [
+  hazard, countyData.filter((county) => Number.isFinite(county[hazard]) && Number.isFinite(data[county.fips]?.total)),
+]));
+const mean = (values) => values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+const nationalFema = Object.fromEntries(hazards.map(({ key }) => [
+  key, mean(pairedCounties[key].map((county) => county[key]).filter(Number.isFinite)),
+]));
+const nationalBreakdowns = Object.fromEntries(Object.entries(models).map(([hazard, data]) => [
+  hazard, Object.fromEntries(['total', 'crop', 'property', 'people'].map((key) => [
+    key, mean(pairedCounties[hazard].map((county) => data[county.fips][key])),
+  ])),
+]));
+const nationalModel = Object.fromEntries(Object.entries(nationalBreakdowns).map(([hazard, data]) => [hazard, data.total]));
+const distributions = Object.fromEntries(hazards.map(({ key }) => [
+  key, pairedCounties[key].map((county) => county[key]).filter(Number.isFinite).sort((a, b) => a - b),
+]));
+const scatterPoints = Object.fromEntries(Object.entries(models).map(([hazard, data]) => [
+  hazard, pairedCounties[hazard].map((county) => ({
+    fips: county.fips,
+    name: `${county.county}, ${county.stateCode}`,
+    fema: county[hazard],
+    model: data[county.fips].total,
+  })),
+]));
 const currency = (value) => value == null ? 'No data' : new Intl.NumberFormat('en-US', {
   style: 'currency', currency: 'USD', notation: value >= 1000000 ? 'compact' : 'standard', maximumFractionDigits: value >= 1000000 ? 2 : 0,
 }).format(value);
@@ -64,7 +65,7 @@ function ValueComparison({ label, fema, model, sourceLabel, unavailableText }) {
   const toX = (value) => 42 + Math.max(0, value || 0) / maximum * 716;
   return <section className="focus-comparison" aria-label={`${label} EAL comparison`}>
     <div className="focus-head"><div><span className="section-kicker">ANNUAL LOSS · USD</span><h2>{label}</h2><span className="focus-source">{sourceLabel}</span></div>{hasComparison && <div className={`focus-delta ${difference >= 0 ? 'higher' : 'lower'}`}><small>MODEL − FEMA</small><strong>{difference >= 0 ? <ArrowUpRight size={21} /> : <ArrowDownRight size={21} />}{difference >= 0 ? '+' : '−'}{currency(Math.abs(difference))}</strong><span>{percent == null ? 'Percentage unavailable when FEMA is zero' : `${difference >= 0 ? '+' : '−'}${Math.abs(percent).toFixed(1)}%`}</span></div>}</div>
-    <div className="focus-chart-key"><span><i className="fema-swatch" /> FEMA NRI 2025</span><span><i className="model-swatch" /> {sourceLabel === 'Illustrative' ? 'Illustrative model' : 'County model CSV'}</span></div>
+    <div className="focus-chart-key"><span><i className="fema-swatch" /> FEMA NRI 2025</span><span><i className="model-swatch" /> County model CSV</span></div>
     <svg className="focus-dot-chart" viewBox="0 0 800 130" role="img" aria-label={`${label}: FEMA ${currency(fema)}, model ${currency(model)}`}>
       <line x1="42" x2="758" y1="68" y2="68" className="focus-axis" />
       <line x1="42" x2="42" y1="62" y2="76" className="focus-tick" />
@@ -77,7 +78,7 @@ function ValueComparison({ label, fema, model, sourceLabel, unavailableText }) {
       <text x="400" y="112" textAnchor="middle">{currency(maximum / 2)}</text>
       <text x="758" y="112" textAnchor="end">{currency(maximum)}</text>
     </svg>
-    <div className="focus-values"><div><span>FEMA estimate</span><strong>{currency(fema)}</strong></div><div><span>{sourceLabel === 'Illustrative' ? 'Illustrative model' : 'County model'}</span><strong>{currency(model)}</strong></div></div>
+    <div className="focus-values"><div><span>FEMA estimate</span><strong>{currency(fema)}</strong></div><div><span>County model</span><strong>{currency(model)}</strong></div></div>
     {!hasComparison && <p className="focus-unavailable">{!Number.isFinite(fema) ? 'FEMA EAL is unavailable for this county.' : unavailableText}</p>}
   </section>;
 }
@@ -100,50 +101,52 @@ function CountyContext({ label, fema, model, values, isNational }) {
   </section>;
 }
 
-function HurricaneBreakdown({ data, isNational }) {
-  if (!data) return <section className="breakdown-panel"><div className="panel-kicker">MODEL COMPOSITION</div><h2>Hurricane loss breakdown</h2><p>No hurricane model breakdown is available for this county.</p></section>;
+function ModelBreakdown({ label, data, isNational }) {
+  if (!data) return <section className="breakdown-panel"><div className="panel-kicker">MODEL COMPOSITION</div><h2>{label} loss breakdown</h2><p>No {label.toLowerCase()} model breakdown is available for this county.</p></section>;
   const parts = [
     { key: 'property', label: 'Property', color: 'property' },
     { key: 'people', label: 'People loss', color: 'people' },
     { key: 'crop', label: 'Crops', color: 'crop' },
   ];
-  return <section className="breakdown-panel" aria-label="Hurricane model loss breakdown">
-    <div className="panel-kicker">MODEL COMPOSITION</div><h2>Hurricane loss breakdown</h2>
+  return <section className="breakdown-panel" aria-label={`${label} model loss breakdown`}>
+    <div className="panel-kicker">MODEL COMPOSITION</div><h2>{label} loss breakdown</h2>
     <p>{isNational ? 'Average model EAL across paired counties.' : 'Model EAL for the selected county.'} All components are in USD.</p>
     <div className="breakdown-stack" role="img" aria-label={parts.map(({ key, label }) => `${label}: ${currency(data[key])}`).join(', ')}>{parts.map(({ key, color }) => <span key={key} className={`breakdown-segment ${color}`} style={{ width: `${data.total ? data[key] / data.total * 100 : 0}%` }} />)}</div>
     <div className="breakdown-list">{parts.map(({ key, label, color }) => <div key={key}><span><i className={color} />{label}</span><strong>{currency(data[key])}</strong><small>{data.total ? `${(data[key] / data.total * 100).toFixed(1)}%` : '0%'}</small></div>)}</div>
   </section>;
 }
 
-function CountyScatter({ selectedFips, onSelect }) {
+function CountyScatter({ hazard, label, selectedFips, onSelect }) {
+  const pairedScatter = scatterPoints[hazard];
+  const scatterMaximum = Math.max(1, ...pairedScatter.flatMap((point) => [point.fema, point.model]));
   const left = 72, right = 738, top = 24, bottom = 340;
   const ratio = (value) => Math.log1p(value) / Math.log1p(scatterMaximum);
   const x = (value) => left + ratio(value) * (right - left);
   const y = (value) => bottom - ratio(value) * (bottom - top);
   const ticks = [0, 1000, 1000000, 1000000000].filter((value) => value <= scatterMaximum);
   const selected = pairedScatter.find((point) => point.fips === selectedFips);
-  return <div className="scatter-wrap"><p>Each dot is a county with both hurricane estimates. Dots above the diagonal have higher model EAL; select a dot to inspect its county.</p><svg viewBox="0 0 800 410" role="img" aria-label={`Scatterplot of FEMA and model hurricane EAL for ${pairedScatter.length.toLocaleString()} counties`}>
+  return <div className="scatter-wrap"><p>Each dot is a county with both {label.toLowerCase()} estimates. Dots above the diagonal have higher model EAL; select a dot to inspect its county.</p><svg viewBox="0 0 800 410" role="img" aria-label={`Scatterplot of FEMA and model ${label.toLowerCase()} EAL for ${pairedScatter.length.toLocaleString()} counties`}>
     {ticks.map((tick) => <g key={tick}><line x1={x(tick)} x2={x(tick)} y1={top} y2={bottom} className="scatter-grid" /><line x1={left} x2={right} y1={y(tick)} y2={y(tick)} className="scatter-grid" /><text x={x(tick)} y="362" textAnchor="middle">{currency(tick)}</text><text x="62" y={y(tick) + 4} textAnchor="end">{currency(tick)}</text></g>)}
     <line x1={left} y1={bottom} x2={right} y2={top} className="scatter-equality" />
-    {pairedScatter.map((point) => <circle key={point.fips} cx={x(point.fema)} cy={y(point.model)} r="2.3" className="scatter-point" onClick={() => onSelect(byFips.get(point.fips))}><title>{point.name}: FEMA {currency(point.fema)}, model {currency(point.model)}</title></circle>)}
+    {pairedScatter.map((point) => <circle key={point.fips} cx={x(point.fema)} cy={y(point.model)} r="2.3" className="scatter-point" onClick={() => onSelect(byFips.get(point.fips))}><title>{`${point.name}: FEMA ${currency(point.fema)}, model ${currency(point.model)}`}</title></circle>)}
     {selected && <circle cx={x(selected.fema)} cy={y(selected.model)} r="7" className="scatter-selected"><title>{selected.name}</title></circle>}
-    <text x="405" y="399" textAnchor="middle" className="scatter-axis-label">FEMA hurricane EAL</text>
-    <text x="18" y="182" textAnchor="middle" transform="rotate(-90 18 182)" className="scatter-axis-label">Model hurricane EAL</text>
+    <text x="405" y="399" textAnchor="middle" className="scatter-axis-label">FEMA {label.toLowerCase()} EAL</text>
+    <text x="18" y="182" textAnchor="middle" transform="rotate(-90 18 182)" className="scatter-axis-label">Model {label.toLowerCase()} EAL</text>
   </svg><small>Both axes use a log(1 + EAL) scale so low and high values remain visible. Zero values appear at the origin.</small></div>;
 }
 
-export default function Dashboard({ onOpenMap }) {
-  const [hazard, setHazard] = useState('composite');
-  const [query, setQuery] = useState('');
-  const [selectedFips, setSelectedFips] = useState(null);
+export default function Dashboard({ onOpenMap, initialHazard = 'hurricane', initialFips = null }) {
+  const [hazard, setHazard] = useState(() => hazards.some(({ key }) => key === initialHazard) ? initialHazard : 'hurricane');
+  const [query, setQuery] = useState(() => initialFips && byFips.has(initialFips) ? `${countyName(byFips.get(initialFips))} · ${initialFips}` : '');
+  const [selectedFips, setSelectedFips] = useState(initialFips);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [scatterOpen, setScatterOpen] = useState(false);
   const selected = selectedFips ? byFips.get(selectedFips) : null;
-  const model = selected ? { ...illustrativeModel.counties[selected.fips], hurricane: hurricaneModel[selected.fips]?.total } : nationalModel;
+  const model = selected ? Object.fromEntries(Object.entries(models).map(([key, data]) => [key, data[selected.fips]?.total])) : nationalModel;
   const fema = selected || nationalFema;
   const hazardLabel = hazards.find((item) => item.key === hazard).label;
-  const sourceLabel = hazard === 'hurricane' ? (selected ? 'County CSV' : `${pairedHurricaneCounties.length.toLocaleString()} paired counties · CSV`) : 'Illustrative';
-  const breakdown = selected ? hurricaneModel[selected.fips] : nationalHurricane;
+  const sourceLabel = selected ? 'County CSV' : `${pairedCounties[hazard].length.toLocaleString()} paired counties · CSV`;
+  const breakdown = selected ? models[hazard][selected.fips] : nationalBreakdowns[hazard];
   const matches = useMemo(() => {
     const term = query.trim().toLowerCase();
     if (!term) return [];
@@ -161,11 +164,11 @@ export default function Dashboard({ onOpenMap }) {
       <div className="dashboard-heading"><h1>Annual Loss Dashboard</h1><button className="dashboard-map-link" onClick={onOpenMap}>Explore the map <ArrowUpRight size={17} /></button></div>
       <div className="dashboard-controls"><div className="dashboard-search-field"><label htmlFor="dashboard-county-search">County name or FIPS code</label><div className="dashboard-search"><MagnifyingGlass size={18} /><input id="dashboard-county-search" value={query} onChange={(event) => { setQuery(event.target.value); setSelectedFips(null); setSuggestionsOpen(true); }} onFocus={() => setSuggestionsOpen(true)} placeholder="Search any county or five-digit FIPS" autoComplete="off" />{query && <button onClick={reset} aria-label="Show national average"><X size={17} /></button>}
         {suggestionsOpen && query.trim() && <div className="dashboard-suggestions">{matches.length ? matches.map((county) => <button key={county.fips} onClick={() => selectCounty(county)}><MapPin size={16} /><span>{countyName(county)}<small>FIPS {county.fips}</small></span></button>) : <div className="dashboard-no-results">No matching counties</div>}</div>}
-      </div></div><div className="dashboard-scope"><span className="dashboard-scope-label">CURRENT VIEW</span><strong>{selected ? countyName(selected) : 'National county average'}</strong><small>{selected ? `FIPS ${selected.fips}` : hazard === 'hurricane' ? `${pairedHurricaneCounties.length.toLocaleString()} paired hurricane counties` : `${distributions[hazard].length.toLocaleString()} FEMA county records`}</small></div></div>
-      <div className="hazard-switch" role="group" aria-label="Hazard to compare">{hazards.map((item) => <button key={item.key} className={hazard === item.key ? 'active' : ''} aria-pressed={hazard === item.key} onClick={() => setHazard(item.key)}>{item.label}{item.key !== 'hurricane' && <small>Illustrative model</small>}</button>)}</div>
-      <ValueComparison label={hazardLabel} fema={fema[hazard]} model={model[hazard]} sourceLabel={sourceLabel} unavailableText={hazard === 'hurricane' ? 'Hurricane CSV has no value for this county.' : 'Illustrative model data is unavailable for this county.'} />
-      <div className={`dashboard-insights ${hazard === 'hurricane' ? 'with-breakdown' : ''}`}><CountyContext label={hazardLabel} fema={fema[hazard]} model={model[hazard]} values={distributions[hazard]} isNational={!selected} />{hazard === 'hurricane' && <HurricaneBreakdown data={breakdown} isNational={!selected} />}</div>
-      <details className="scatter-details" onToggle={(event) => setScatterOpen(event.currentTarget.open)}><summary>Explore county hurricane comparisons <CaretDown size={17} /></summary>{scatterOpen && <CountyScatter selectedFips={selectedFips} onSelect={(county) => { selectCounty(county); setHazard('hurricane'); }} />}</details>
+      </div></div><div className="dashboard-scope"><span className="dashboard-scope-label">CURRENT VIEW</span><strong>{selected ? countyName(selected) : 'National county average'}</strong><small>{selected ? `FIPS ${selected.fips}` : `${pairedCounties[hazard].length.toLocaleString()} paired ${hazard} counties`}</small></div></div>
+      <div className="hazard-switch" role="group" aria-label="Hazard to compare">{hazards.map((item) => <button key={item.key} className={hazard === item.key ? 'active' : ''} aria-pressed={hazard === item.key} onClick={() => setHazard(item.key)}>{item.label}</button>)}</div>
+      <ValueComparison label={hazardLabel} fema={fema[hazard]} model={model[hazard]} sourceLabel={sourceLabel} unavailableText={`${hazardLabel} CSV has no value for this county.`} />
+      <div className="dashboard-insights with-breakdown"><CountyContext label={hazardLabel} fema={fema[hazard]} model={model[hazard]} values={distributions[hazard]} isNational={!selected} /><ModelBreakdown label={hazardLabel} data={breakdown} isNational={!selected} /></div>
+      <details className="scatter-details" onToggle={(event) => setScatterOpen(event.currentTarget.open)}><summary>Explore county {hazardLabel.toLowerCase()} comparisons <CaretDown size={17} /></summary>{scatterOpen && <CountyScatter hazard={hazard} label={hazardLabel} selectedFips={selectedFips} onSelect={selectCounty} />}</details>
     </div>
   </main>;
 }
