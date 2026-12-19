@@ -8,6 +8,7 @@ data_2025/
 
 # Raw datasets and raster files
 /Data/
+lnd_full_clean_2025-12-31.csv
 *.tif
 *.tiff
 *.tif.*
